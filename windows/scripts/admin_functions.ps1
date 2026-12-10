@@ -779,11 +779,12 @@ function Install-WindowsOpenSSHServer {
     Set-Service -Name sshd -StartupType Automatic
     Start-Service -Name sshd -ErrorAction SilentlyContinue
 
-    # Ensure Administrators belongs to the group allowed by the base SSH policy.
+    # Ensure the configured member belongs to the group allowed by the base SSH policy.
     $windows_ssh_group = "OpenSSH Users"
-    $member = "Administrators"
+    $member = "sysadmin"
+    $memberPattern = "*\$([WildcardPattern]::Escape($member))"
 
-    if (-not (Get-LocalGroupMember -Group $windows_ssh_group | Where-Object Name -Match "\\Administrators$")) {
+    if (-not (Get-LocalGroupMember -Group $windows_ssh_group | Where-Object { $_.Name -like $memberPattern })) {
         Add-LocalGroupMember -Group $windows_ssh_group -Member $member
     }
 
