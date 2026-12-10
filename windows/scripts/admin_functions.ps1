@@ -1028,3 +1028,371 @@ function Add-AuthorizedKey {
         }
     }
 }
+
+function Add-WslLocalHostPortProxy {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$ListenAddress,
+        [Parameter(Mandatory = $true)]
+        [ValidateRange(1, 65535)]
+        [int]$ListenPort,
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$ConnectAddress,
+        [Parameter(Mandatory = $true)]
+        [ValidateRange(1, 65535)]
+        [int]$ConnectPort
+    )
+
+    if (-not ([System.Net.IPAddress]::TryParse($ListenAddress, [ref]$null))) {
+        throw "ListenAddress must be a valid IPv4 or IPv6 address: $ListenAddress"
+    }
+
+    if (-not ([System.Net.IPAddress]::TryParse($ConnectAddress, [ref]$null))) {
+        throw "ConnectAddress must be a valid IPv4 or IPv6 address: $ConnectAddress"
+    }
+
+    # confirm root
+    if (-not ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")) {
+        throw "This function must be run as an administrator."
+    }
+
+    $ExistingProxyOutput = @(netsh interface portproxy show v4tov4)
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to query current portproxy rules. netsh exited with code $LASTEXITCODE."
+    }
+
+    $ExistingListenPattern = "^\s*$([regex]::Escape($ListenAddress))\s+$ListenPort\s+"
+    if ($ExistingProxyOutput | Select-String -Pattern $ExistingListenPattern -Quiet) {
+        netsh interface portproxy delete v4tov4 "listenaddress=$ListenAddress" "listenport=$ListenPort"
+        if ($LASTEXITCODE -ne 0) {
+            throw "Failed to remove existing portproxy rule for $ListenAddress`:$ListenPort. netsh exited with code $LASTEXITCODE."
+        }
+    }
+
+    # add
+    netsh interface portproxy add v4tov4 "listenaddress=$ListenAddress" "listenport=$ListenPort" "connectaddress=$ConnectAddress" "connectport=$ConnectPort"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to add portproxy rule. netsh exited with code $LASTEXITCODE."
+    }
+
+    Start-Service -Name iphlpsvc
+
+    # verify
+    $UpdatedProxyOutput = @(netsh interface portproxy show v4tov4)
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to verify portproxy rules. netsh exited with code $LASTEXITCODE."
+    }
+
+    $ExpectedRulePattern = "^\s*$([regex]::Escape($ListenAddress))\s+$ListenPort\s+$([regex]::Escape($ConnectAddress))\s+$ConnectPort\s*$"
+    if (-not ($UpdatedProxyOutput | Select-String -Pattern $ExpectedRulePattern -Quiet)) {
+        throw "Portproxy rule was not found after creation: $ListenAddress`:$ListenPort -> $ConnectAddress`:$ConnectPort"
+    }
+
+    $ListeningSockets = Get-NetTCPConnection -State Listen -LocalPort $ListenPort -ErrorAction SilentlyContinue
+    if (-not $ListeningSockets) {
+        throw "Portproxy rule exists but nothing is listening on local port $ListenPort."
+    }
+
+    [PSCustomObject]@{
+        ListenAddress  = $ListenAddress
+        ListenPort     = $ListenPort
+        ConnectAddress = $ConnectAddress
+        ConnectPort    = $ConnectPort
+    }
+}
+
+function List-PortProxyRules {
+    [CmdletBinding()]
+    param()
+
+    $ProxyOutput = @(netsh interface portproxy show all)
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to list portproxy rules. netsh exited with code $LASTEXITCODE."
+    }
+
+    $ProxyOutput
+}
+
+function Remove-PortProxyRule {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory=$true)]
+        [string]$ListenAddress,
+
+        [Parameter(Mandatory=$true)]
+        [int]$ListenPort
+    )
+
+    if (-not ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")) {
+        throw "This function must be run as an administrator."
+    }
+
+    netsh interface portproxy delete v4tov4 "listenaddress=$ListenAddress" "listenport=$ListenPort"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to remove portproxy rule. netsh exited with code $LASTEXITCODE."
+    }
+}
+
+function New-InboundFirewallRule {
+    <#
+    .SYNOPSIS
+        Creates or replaces an inbound Windows Firewall allow rule.
+
+    .DESCRIPTION
+        Creates an inbound allow rule using the supplied protocol and remote
+        addresses. Scope is selected by either LocalAddresses or InInterface
+        (mutually exclusive via parameter sets). If a rule with the same Name
+        already exists, it is removed first and then recreated.
+
+    .PARAMETER Name
+        Firewall rule Name and DisplayName.
+
+    .PARAMETER Protocol
+        Protocol for the rule. Valid values: TCP, UDP.
+
+    .PARAMETER RemoteAddresses
+        One or more allowed remote IPv4/IPv6 addresses.
+
+    .PARAMETER LocalAddresses
+        One or more local IPv4/IPv6 addresses the inbound rule applies to.
+        Use "Any" to apply the rule to all local IPv4/IPv6 addresses.
+        Use this OR InInterface.
+
+    .PARAMETER InInterface
+        Network adapter name (from Get-NetAdapter -Name) the inbound rule
+        applies to. Use this OR LocalAddresses.
+
+    .EXAMPLE
+        New-InboundFirewallRule `
+            -Name "My-App-Inbound" `
+            -Protocol TCP `
+            -LocalAddresses @("192.168.8.100") `
+            -RemoteAddresses @("10.0.0.5", "10.0.0.6", "10.0.0.7")
+
+        Creates or replaces an inbound TCP rule with multiple remote addresses.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Name,
+        [Parameter(Mandatory = $true)]
+        [ValidateSet("TCP", "UDP")]
+        [string]$Protocol,
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string[]]$RemoteAddresses,
+        [Parameter(Mandatory = $true, ParameterSetName = "ByLocalAddress")]
+        [ValidateNotNullOrEmpty()]
+        [string[]]$LocalAddresses,
+        [Parameter(Mandatory = $true, ParameterSetName = "ByInterface")]
+        [ValidateNotNullOrEmpty()]
+        [string]$InInterface
+    )
+
+    # Require elevation because firewall rules are system-level changes.
+    if (-not ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")) {
+        throw "This function must be run as an administrator."
+    }
+
+    # Replace behavior: remove existing rule with the same name before creating.
+    $ExistingRule = Get-NetFirewallRule -Name $Name -ErrorAction SilentlyContinue
+    if ($ExistingRule) {
+        Remove-NetFirewallRule -Name $Name
+    }
+
+    # Shared validator/normalizer for IPv4/IPv6 address arrays.
+    $NormalizeIpAddresses = {
+        param([string[]]$Addresses, [string]$ParameterName)
+
+        $Normalized = foreach ($Address in $Addresses) {
+            if ([string]::IsNullOrWhiteSpace($Address)) {
+                throw "$ParameterName cannot contain an empty address."
+            }
+
+            $ParsedAddress = $null
+            if (-not [System.Net.IPAddress]::TryParse($Address, [ref]$ParsedAddress)) {
+                throw "Invalid IP address in ${ParameterName}: '$Address'"
+            }
+
+            $ParsedAddress.ToString()
+        }
+
+        @($Normalized | Select-Object -Unique)
+    }
+
+    # Normalize and deduplicate remote addresses for rule input.
+    $NormalizedRemoteAddresses = & $NormalizeIpAddresses $RemoteAddresses "RemoteAddresses"
+
+    # Base rule configuration used by both parameter sets.
+    $RuleParams = @{
+        Name          = $Name
+        DisplayName   = $Name
+        Direction     = "Inbound"
+        Action        = "Allow"
+        Protocol      = $Protocol
+        RemoteAddress = $NormalizedRemoteAddresses
+        Enabled       = "True"
+    }
+
+    # Apply either local-address scoping or interface scoping.
+    if ($PSCmdlet.ParameterSetName -eq "ByLocalAddress") {
+        $AnyLocalAddressSpecified = @($LocalAddresses).Count -eq 1 -and $LocalAddresses[0].Trim().Equals("Any", [System.StringComparison]::OrdinalIgnoreCase)
+        $AnyMixedWithOtherAddresses = @($LocalAddresses | Where-Object { $_.Trim().Equals("Any", [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0 -and @($LocalAddresses).Count -gt 1
+
+        if ($AnyMixedWithOtherAddresses) {
+            throw "LocalAddresses cannot mix 'Any' with literal IP addresses."
+        }
+
+        if ($AnyLocalAddressSpecified) {
+            $RuleParams.LocalAddress = "Any"
+        }
+        else {
+            $NormalizedLocalAddresses = & $NormalizeIpAddresses $LocalAddresses "LocalAddresses"
+            $RuleParams.LocalAddress = $NormalizedLocalAddresses
+        }
+    }
+    else {
+        $Adapter = Get-NetAdapter -Name $InInterface -ErrorAction SilentlyContinue
+        if (-not $Adapter) {
+            throw "Network adapter '$InInterface' was not found. Use Get-NetAdapter to list valid names."
+        }
+
+        $RuleParams.InterfaceAlias = $InInterface
+    }
+
+    # Create the rule and return the resulting firewall rule object.
+    New-NetFirewallRule @RuleParams | Out-Null
+    Get-NetFirewallRule -Name $Name
+}
+
+function Append-FirewallRuleRemoteAddress {
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Name,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string[]]$RemoteAddresses
+    )
+
+    # Require elevation because firewall rules are system-level changes.
+    if (-not ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")) {
+        throw "This function must be run as an administrator."
+    }
+
+    $Rule = Get-NetFirewallRule -Name $Name -ErrorAction SilentlyContinue
+    if (-not $Rule) {
+        throw "Firewall rule '$Name' not found."
+    }
+
+    $NormalizeIpAddresses = {
+        param([string[]]$Addresses, [string]$ParameterName)
+
+        $Normalized = foreach ($Address in $Addresses) {
+            if ([string]::IsNullOrWhiteSpace($Address)) {
+                throw "$ParameterName cannot contain an empty address."
+            }
+
+            $ParsedAddress = $null
+            if (-not [System.Net.IPAddress]::TryParse($Address, [ref]$ParsedAddress)) {
+                throw "Invalid IP address in ${ParameterName}: '$Address'"
+            }
+
+            $ParsedAddress.ToString()
+        }
+
+        @($Normalized | Select-Object -Unique)
+    }
+
+    $NormalizedRemoteAddresses = & $NormalizeIpAddresses $RemoteAddresses "RemoteAddresses"
+
+    $ExistingRemoteAddresses = (Get-NetFirewallAddressFilter -AssociatedNetFirewallRule $Rule).RemoteAddress
+    $UpdatedRemoteAddresses = @($ExistingRemoteAddresses + $NormalizedRemoteAddresses | Select-Object -Unique)
+
+    Set-NetFirewallRule -Name $Name -RemoteAddress $UpdatedRemoteAddresses
+}
+
+function List-FirewallRuleRemoteAddressByName {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Name
+    )
+
+    $Rule = Get-NetFirewallRule -Name $Name -ErrorAction SilentlyContinue
+    if (-not $Rule) {
+        throw "Firewall rule '$Name' not found."
+    }
+
+    $RemoteAddresses = @(
+        Get-NetFirewallAddressFilter -AssociatedNetFirewallRule $Rule |
+        Select-Object -ExpandProperty RemoteAddress
+    ) | Sort-Object -Unique
+
+    foreach ($RemoteAddress in $RemoteAddresses) {
+        $ParsedAddress = $null
+        $DnsName = "DNS Name Not Found"
+
+        if ([System.Net.IPAddress]::TryParse($RemoteAddress, [ref]$ParsedAddress)) {
+            $ReverseLookupName = $null
+
+            if ($ParsedAddress.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork) {
+                $Octets = $ParsedAddress.ToString().Split(".")
+                [array]::Reverse($Octets)
+                $ReverseLookupName = "$($Octets -join '.').in-addr.arpa"
+            }
+            elseif ($ParsedAddress.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetworkV6) {
+                $HexDigits = ($ParsedAddress.GetAddressBytes() | ForEach-Object { $_.ToString("x2") }) -join ""
+                $Nibbles = $HexDigits.ToCharArray() | ForEach-Object { $_.ToString() }
+                [array]::Reverse($Nibbles)
+                $ReverseLookupName = "$($Nibbles -join '.').ip6.arpa"
+            }
+
+            if ($ReverseLookupName) {
+                $PtrResult = Resolve-DnsName -Name $ReverseLookupName -Type PTR -ErrorAction SilentlyContinue
+                if ($PtrResult) {
+                    $PtrName = @($PtrResult | Select-Object -ExpandProperty NameHost -ErrorAction SilentlyContinue | Select-Object -First 1)[0]
+                    if ($PtrName) {
+                        $DnsName = $PtrName.TrimEnd(".")
+                    }
+                }
+            }
+        }
+
+        [PSCustomObject]@{
+            RuleName      = $Name
+            RemoteAddress = $RemoteAddress
+            DnsName       = $DnsName
+        }
+    }
+
+}
+
+function Remove-FirewallRuleRemoteAddress {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Name,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string[]]$RemoteAddresses
+    )
+
+    $Rule = Get-NetFirewallRule -Name $Name -ErrorAction SilentlyContinue
+    if (-not $Rule) {
+        throw "Firewall rule '$Name' not found."
+    }
+
+    $ExistingRemoteAddresses = (Get-NetFirewallAddressFilter -AssociatedNetFirewallRule $Rule).RemoteAddress
+    $UpdatedRemoteAddresses = @($ExistingRemoteAddresses | Where-Object { $_ -notin $RemoteAddresses })
+
+    Set-NetFirewallRule -Name $Name -RemoteAddress $UpdatedRemoteAddresses
+}
