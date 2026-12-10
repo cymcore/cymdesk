@@ -840,7 +840,7 @@ function Install-WindowsOpenSSHServer {
     }
 
     # Put each required directive before any conflicting active directive.
-    $BaseConfig = Get-Content -Path $BaseConfigFile -Raw
+    [string]$BaseConfig = Get-Content -Path $BaseConfigFile -Raw
 
     # Define the exact policy directives and values expected by this installer.
     $RequiredDirectives = @(
