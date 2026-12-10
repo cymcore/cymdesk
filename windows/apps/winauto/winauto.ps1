@@ -88,7 +88,8 @@ Function Show-ErrorAndStackTrace {
 # Defined Variables
 $LogName = "Application"
 $LogSource = "winauto"
-$GithubUrl = "https://raw.githubusercontent.com/cymcore/cymdesk/refs/heads/main/windows/apps/winauto/"
+$GithubUrl = "https://raw.githubusercontent.com/cymcore/cymdesk/refs/heads/main/windows/apps/winauto"
+$ProfilesGithubUrl = "https://raw.githubusercontent.com/cymcore/cymdesk/refs/heads/main/windows/profiles"
 $ScheduledTaskName = "WinAuto-Run"
 $DailyRunTime = "3am"
 $LogFile = "c:\cymlogs\winauto.ps1.error"
@@ -103,7 +104,8 @@ else {
 }
 $WinautoStage1File = "$WinAutoDir\winauto-stage1.ps1"
 $WinautoStage2File = "$WinAutoDir\winauto-stage2.ps1"
-$WinAutoComputerFile = "$WinAutoDir\$($env:COMPUTERNAME.ToLower()).ps1"
+$WinAutoComputerProfileDir = "$WinAutoDir\profiles\$($env:COMPUTERNAME.ToLower())"
+$WinAutoComputerFile = "$WinAutoComputerProfileDir\winauto.ps1"
 # Source Dependent Scripts
 if ($env:CYMDESKPATH) {
     $CymdeskLocation = $env:CYMDESKPATH
@@ -200,10 +202,13 @@ Function Invoke-WinAutoRun {
     }
 
     ## Download computer specific script (remove first to get any updates)
+    if (!(Test-Path -Path $WinAutoComputerProfileDir)) {
+        New-Item -Path $WinAutoComputerProfileDir -ItemType Directory -Force | Out-Null
+    }
     if (test-path -Path $WinAutoComputerFile) { Remove-Item -Path $WinAutoComputerFile }
     try {
         if (!(Test-Path -Path $WinAutoComputerFile)) {
-            $RawUrl = "$GithubUrl/$($env:COMPUTERNAME.ToLower()).ps1"
+            $RawUrl = "$ProfilesGithubUrl/$($env:COMPUTERNAME.ToLower())/winauto.ps1"
             $OutputPath = $WinAutoComputerFile
             Get-WebFile -RawUrl $RawUrl -OutputPath $OutputPath
         }
@@ -226,11 +231,6 @@ Function Invoke-WinAutoRun {
     if ($PwshAvailable) {
         pwsh.exe -ExecutionPolicy Bypass -File $WinautoStage2File
     } 
-
-    ### Computer specific script
-    if ((Test-Path -Path $WinAutoComputerFile) -and ($PwshAvailable)) {
-        pwsh.exe -ExecutionPolicy Bypass -File $WinAutoComputerFile
-    }
 
     New-EventLogEntry -LogName $LogName -LogSource $LogSource -LogEventID 110 -LogEntryType (Get-LogIdMetadata(110)).LogEntryType -LogMessage (Get-LogIdMetadata(110)).LogMessage
     Update-WinAuto
