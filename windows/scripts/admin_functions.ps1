@@ -810,7 +810,7 @@ function Install-WindowsOpenSSHServer {
 
     # Enable loading *.conf files from sshd_config.d when not already configured.
     if (-not (Test-Path $SshPaths.SshMainConfig)) {
-        throw "SSH configuration file not found: $SshPaths.SshMainConfig"
+        throw "SSH configuration file not found: $($SshPaths.SshMainConfig)"
     }
 
     $Config = Get-Content -Path $SshPaths.SshMainConfig -Raw
@@ -819,7 +819,7 @@ function Install-WindowsOpenSSHServer {
         Write-Host "Adding sshd_config.d Include directive..."
 
         # Preserve the original file before modifying it
-        Copy-Item $SshPaths.SshMainConfig "$SshPaths.SshMainConfig.bak" -Force
+        Copy-Item $SshPaths.SshMainConfig "$($SshPaths.SshMainConfig).bak" -Force
 
         $NewConfig = 'Include sshd_config.d/*.conf' + "`r`n" + $Config
 
@@ -904,7 +904,7 @@ function Install-WindowsOpenSSHServer {
     & $SshPaths.SshdBinary -t -f $SshPaths.SshMainConfig
 
     if ($LASTEXITCODE -ne 0) {
-        throw "SSH configuration validation failed. Review $SshPaths.SshMainConfig"
+        throw "SSH configuration validation failed. Review $($SshPaths.SshMainConfig)"
     }
 
     Write-Host "Windows OpenSSH Server installation complete." `
