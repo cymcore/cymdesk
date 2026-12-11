@@ -21,6 +21,7 @@ $windev__sysadmin = @{
     201 = { Set-LocalUserEnableAndPassword -UserName "ptimme01" }
     210 = { Add-LocalUserRdpGroup -UserName "ptimme01" }
     300 = { Install-WingetApp -Id microsoft.visualstudiocode -CustomArgs "--override ""/VERYSILENT /SP- /MERGETASKS='!runcode,!desktopicon,addcontextmenufiles,addcontextmenufolders,associatewithfiles,addtopath\'""" }
+    310 = { Set-ExecutionPolicy -Scope LocalMachine -ExecutionPolicy RemoteSigned }
 }
 
 $windev__ptimme01 = @{

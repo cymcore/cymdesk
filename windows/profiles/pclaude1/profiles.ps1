@@ -24,6 +24,7 @@ $pclaude1__sysadmin = @{
     201 = { Set-LocalUserEnableAndPassword -UserName "cymcore.claude" }
     205 = { Add-LocalGroupMember -Group "Remote Desktop Users" -Member "cymcore.claude" -ErrorAction SilentlyContinue }
     300 = { Install-WingetApp -Id microsoft.visualstudiocode -CustomArgs "--override ""/VERYSILENT /SP- /MERGETASKS='!runcode,!desktopicon,addcontextmenufiles,addcontextmenufolders,associatewithfiles,addtopath\'""" }
+    310 = { Set-ExecutionPolicy -Scope LocalMachine -ExecutionPolicy RemoteSigned }
 }
 
 ${pclaude1__cymcore.claude} = @{
