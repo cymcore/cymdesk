@@ -22,7 +22,7 @@ $pclaude1__sysadmin = @{
     110 = { Set-LocalUserEnableAndPassword -UserName "sysadmin" }
     200 = { New-LocalUserWithRandomPassword -UserName "cymcore.claude" -UserDescription "Claude Ai" }
     201 = { Set-LocalUserEnableAndPassword -UserName "cymcore.claude" }
-    205 = { Add-LocalUserToGroup -UserName "cymcore.claude" -GroupName "Remote Desktop Users" }
+    205 = { Add-LocalGroupMember -Group "Remote Desktop Users" -Membercy "cymcore.claude" -ErrorAction SilentlyContinue }
     300 = { Install-WingetApp -Id microsoft.visualstudiocode -CustomArgs "--override ""/VERYSILENT /SP- /MERGETASKS='!runcode,!desktopicon,addcontextmenufiles,addcontextmenufolders,associatewithfiles,addtopath\'""" }
 }
 
