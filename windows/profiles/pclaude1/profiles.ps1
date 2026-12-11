@@ -28,6 +28,7 @@ $pclaude1__sysadmin = @{
 $pclaude1__claude = @{
     220 = { Add-InitialGitConfig -UserName "cymcore.claude" -UserEmail "cymcore.claude@outlook.com" }
     300 = { Install-WingetApp -Id microsoft.visualstudiocode -CustomArgs "--override ""/VERYSILENT /SP- /MERGETASKS='!runcode,!desktopicon,addcontextmenufiles,addcontextmenufolders,associatewithfiles,addtopath\'""" }
+    310 = { Install-WingetApp -Id Microsoft.Coreutils }
     380 = { Install-WingetApp -Id Anaconda.Miniconda3 ; Set-Location -Path C:\Users\$env:username\miniconda3\condabin; ./conda init }
     390 = { Install-WingetApp -Id Anthropic.Claude }
     600 = { Set-WindowsSystemAndAppDarkMode ; Set-WindowsFileExplorerHideFileExtensions -HideFileNameExtensions $false ; Set-WindowsFileExplorerShowHiddenItems -ShowHiddenItems $true }
