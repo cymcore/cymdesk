@@ -26,7 +26,7 @@ $pclaude1__sysadmin = @{
     300 = { Install-WingetApp -Id microsoft.visualstudiocode -CustomArgs "--override ""/VERYSILENT /SP- /MERGETASKS='!runcode,!desktopicon,addcontextmenufiles,addcontextmenufolders,associatewithfiles,addtopath\'""" }
 }
 
-$pclaude1__claude = @{
+${pclaude1__cymcore.claude} = @{
     220 = { Add-InitialGitConfig -UserName "cymcore.claude" -UserEmail "cymcore.claude@outlook.com" }
     300 = { Install-WingetApp -Id microsoft.visualstudiocode -CustomArgs "--override ""/VERYSILENT /SP- /MERGETASKS='!runcode,!desktopicon,addcontextmenufiles,addcontextmenufolders,associatewithfiles,addtopath\'""" }
     310 = { Install-WingetApp -Id Microsoft.Coreutils }
