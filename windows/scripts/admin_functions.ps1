@@ -910,6 +910,9 @@ function Install-WindowsOpenSSHServer {
         throw "SSH configuration validation failed. Review $($SshPaths.SshMainConfig)"
     }
 
+    # Set the default shell for OpenSSH to PowerShell
+    New-ItemProperty -Path "HKLM:\SOFTWARE\OpenSSH" -Name DefaultShell -Value "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -PropertyType String -Force  
+
     Write-Host "Windows OpenSSH Server installation complete." `
         -ForegroundColor Green
 }
