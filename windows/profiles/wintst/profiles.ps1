@@ -10,8 +10,8 @@ $init__wintst__sysadmin = @{
     300 = { Set-InitialWingetEnvironment }
     301 = { Install-WingetApp -Id git.git -CustomArgs "--scope machine" }
     302 = { Install-WingetApp -Id Microsoft.PowerShell -CustomArgs "--source winget" }
-    800 = { powershell.exe -executionpolicy bypass -file $env:AUTOWINPATH\winauto.ps1 -action trigger ; powershell.exe -executionpolicy bypass -command "Start-Sleep -Seconds 10" }
-    900 = { Restart-Computer -Force }
+    920 = { powershell.exe -executionpolicy bypass -file $env:AUTOWINPATH\winauto.ps1 -action trigger ; powershell.exe -executionpolicy bypass -command "Start-Sleep -Seconds 10" }
+    990 = { Restart-Computer -Force }
 }
 
 $wintst__sysadmin = @{
