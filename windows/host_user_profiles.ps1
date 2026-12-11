@@ -1,5 +1,6 @@
 param (
-    [switch]$Init
+    [switch]$Init,
+    [string]$ProfileFile
 )
 
 ### Error Handling
@@ -51,10 +52,20 @@ $LogFile = "c:\cymlogs\host_user_profiles.ps1.error"
 #if (test-path -path "$PSScriptRoot\scripts\$($env:USERNAME.ToLower()).ps1") {. "$PSScriptRoot\scripts\$($env:USERNAME.ToLower()).ps1"}
 
 ### Profiles
-### Load machine profile
-$ProfileName = $env:COMPUTERNAME.ToLower()
-$ProfileScriptPath = Join-Path $PSScriptRoot "profiles\$ProfileName\profiles.ps1"
-if (Test-Path -Path $ProfileScriptPath) {
+### Load the supplied profile file or the profile for this machine.
+if ($ProfileFile) {
+    if (-not (Test-Path -LiteralPath $ProfileFile -PathType Leaf)) {
+        throw "Profile file not found: $ProfileFile"
+    }
+
+    $ProfileScriptPath = (Resolve-Path -LiteralPath $ProfileFile).Path
+}
+else {
+    $ProfileName = $env:COMPUTERNAME.ToLower()
+    $ProfileScriptPath = Join-Path $PSScriptRoot "profiles\$ProfileName\profiles.ps1"
+}
+
+if (Test-Path -LiteralPath $ProfileScriptPath -PathType Leaf) {
     . $ProfileScriptPath
 }
 
