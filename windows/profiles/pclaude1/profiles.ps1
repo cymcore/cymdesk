@@ -20,13 +20,13 @@ $init__pclaude1__sysadmin = @{
 $pclaude1__sysadmin = @{
     100 = { if (!(Test-IsAdmin)) { Throw "Must run with elevated privs" } }
     110 = { Set-LocalUserEnableAndPassword -UserName "sysadmin" }
-    200 = { New-LocalUserWithRandomPassword -UserName "claude" -UserDescription "Claude Ai" }
-    201 = { Set-LocalUserEnableAndPassword -UserName "claude" }
+    200 = { New-LocalUserWithRandomPassword -UserName "cymcore.claude" -UserDescription "Claude Ai" }
+    201 = { Set-LocalUserEnableAndPassword -UserName "cymcore.claude" }
     300 = { Install-WingetApp -Id microsoft.visualstudiocode -CustomArgs "--override ""/VERYSILENT /SP- /MERGETASKS='!runcode,!desktopicon,addcontextmenufiles,addcontextmenufolders,associatewithfiles,addtopath\'""" }
 }
 
 $pclaude1__claude = @{
-    220 = { Add-InitialGitConfig -UserName "claude" -UserEmail "cymcore.claude@outlook.com" }
+    220 = { Add-InitialGitConfig -UserName "cymcore.claude" -UserEmail "cymcore.claude@outlook.com" }
     300 = { Install-WingetApp -Id microsoft.visualstudiocode -CustomArgs "--override ""/VERYSILENT /SP- /MERGETASKS='!runcode,!desktopicon,addcontextmenufiles,addcontextmenufolders,associatewithfiles,addtopath\'""" }
     380 = { Install-WingetApp -Id Anaconda.Miniconda3 ; Set-Location -Path C:\Users\$env:username\miniconda3\condabin; ./conda init }
     390 = { Install-WingetApp -Id Anthropic.Claude }
